@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<title>Konteyner Hesaplama</title>
+
+<style>
+body {
+  margin:0;
+  font-family: Arial;
+  color:white;
+  overflow:auto;
+}
+
+canvas {
+  position:fixed;
+  top:0;
+  left:0;
+  z-index:-1;
+}
+
+.container {
+  padding:25px;
+  max-width:500px;
+  background: rgba(0,0,0,0.7);
+  border-radius:15px;
+  margin:40px auto;
+}
+
+label {
+  font-size:13px;
+  opacity:0.7;
+}
+
+input, select {
+  width:100%;
+  padding:10px;
+  margin:6px 0;
+  border-radius:8px;
+  border:none;
+}
+
+button {
+  width:100%;
+  padding:12px;
+  background:#00c6ff;
+  border:none;
+  border-radius:10px;
+  color:white;
+  font-weight:bold;
+  cursor:pointer;
+  margin-top:10px;
+}
+
+.result-box {
+  margin-top:15px;
+  padding:15px;
+  border-radius:12px;
+  background:#1a1a1a;
+}
+
+.best {
+  border:2px solid #00ff88;
+  box-shadow:0 0 15px #00ff88;
+}
+
+.good {
+  border:2px solid #ff4444;
+  opacity:0.7;
+}
+</style>
+</head>
+
+<body>
+
+<canvas id="bg"></canvas>
+
+<div class="container">
+
+<img src="logo.png" style="width:120px; margin-bottom:10px;">
+
+<h2>Konteyner Hesaplama</h2>
+
+<h4>Koli Ölçüleri</h4>
+
+<label>En (cm)</label>
+<input id="en" value="25">
+
+<label>Boy (cm)</label>
+<input id="boy" value="20">
+
+<label>Yükseklik (cm)</label>
+<input id="yuk" value="10">
+
+<h4>Konteyner Tipi</h4>
+<select id="tip">
+  <option value="20">20 DC</option>
+  <option value="40">40 DC</option>
+  <option value="40hc">40 HC</option>
+</select>
+
+<h4>Sipariş</h4>
+<input id="siparis" value="10000">
+
+<h4>Fire</h4>
+<input id="fire" value="0.05">
+
+<button onclick="hesapla()">Hesapla</button>
+<button onclick="pdfOlustur()">PDF İndir</button>
+
+<div id="dokmeBox" class="result-box"></div>
+<div id="paletBox" class="result-box"></div>
+
+<h2 id="karar"></h2>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<script>
+
+// HESAP
+function hesapla() {
+
+  let en = +document.getElementById("en").value;
+  let boy = +document.getElementById("boy").value;
+  let yuk = +document.getElementById("yuk").value;
+  let siparis = +document.getElementById("siparis").value;
+  let fire = +document.getElementById("fire").value;
+
+  let tip = document.getElementById("tip").value;
+
+  let uzunluk = (tip=="20") ? 590 : 1200;
+  let genislik = 235;
+  let kyuk = (tip=="40hc") ? 269 : 239;
+
+  // DÖKME
+  let opt1 = Math.floor(uzunluk/boy)*Math.floor(genislik/en)*Math.floor(kyuk/yuk);
+  let opt2 = Math.floor(uzunluk/en)*Math.floor(genislik/boy)*Math.floor(kyuk/yuk);
+
+  let dokme = Math.max(opt1,opt2);
+  let dokmeNet = dokme*(1-fire);
+  let dokmeK = Math.ceil(siparis/dokmeNet);
+
+  // PALET
+  let paletKat = Math.max(
+    Math.floor(80/en)*Math.floor(120/boy),
+    Math.floor(80/boy)*Math.floor(120/en)
+  );
+
+  let kat = Math.floor((180-15)/yuk);
+  let paletBasi = paletKat*kat;
+
+  let paletSayisi = (tip=="20") ? 11 : 21;
+
+  let paletNet = paletBasi*paletSayisi*(1-fire);
+  let paletK = Math.ceil(siparis/paletNet);
+
+  // UI
+  let dokmeBox = document.getElementById("dokmeBox");
+  let paletBox = document.getElementById("paletBox");
+  let kararText = document.getElementById("karar");
+
+  dokmeBox.innerHTML = `
+    <h3>DÖKME</h3>
+    Kapasite: ${Math.round(dokmeNet)} koli<br>
+    Konteyner: ${dokmeK}
+  `;
+
+  paletBox.innerHTML = `
+    <h3>PALETLİ</h3>
+    Palet başı: ${paletBasi} koli<br>
+    Kapasite: ${Math.round(paletNet)} koli<br>
+    Konteyner: ${paletK}
+  `;
+
+  if(dokmeK < paletK){
+    dokmeBox.className = "result-box best";
+    paletBox.className = "result-box good";
+    kararText.innerHTML = "✅ DÖKME DAHA AVANTAJLI";
+  } else {
+    paletBox.className = "result-box best";
+    dokmeBox.className = "result-box good";
+    kararText.innerHTML = "✅ PALETLİ DAHA AVANTAJLI";
+  }
+}
+
+// PDF
+function pdfOlustur(){
+
+  const { jsPDF } = window.jspdf;
+  let doc = new jsPDF();
+
+  doc.setFontSize(16);
+  doc.text("Konteyner Hesaplama", 20, 20);
+
+  let dokme = document.getElementById("dokmeBox").innerText;
+  let palet = document.getElementById("paletBox").innerText;
+  let karar = document.getElementById("karar").innerText;
+
+  doc.setFontSize(11);
+  doc.text(dokme, 20, 40);
+  doc.text(palet, 20, 80);
+  doc.text(karar, 20, 120);
+
+  let img = new Image();
+  img.src = "logo.png";
+  doc.addImage(img, "PNG", 150, 10, 40, 20);
+
+  doc.save("konteyner_hesap.pdf");
+}
+
+// ANİMASYON
+const canvas = document.getElementById("bg");
+const ctx = canvas.getContext("2d");
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let particles = [];
+let mouse = {x:0,y:0};
+
+window.addEventListener("mousemove", e=>{
+  mouse.x = e.x;
+  mouse.y = e.y;
+});
+
+for(let i=0;i<80;i++){
+  particles.push({
+    x: Math.random()*canvas.width,
+    y: Math.random()*canvas.height,
+    vx: (Math.random()-0.5),
+    vy: (Math.random()-0.5)
+  });
+}
+
+function animate(){
+  ctx.fillStyle="black";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  particles.forEach(p=>{
+    p.x+=p.vx;
+    p.y+=p.vy;
+
+    let dx = mouse.x - p.x;
+    let dy = mouse.y - p.y;
+    let dist = Math.sqrt(dx*dx+dy*dy);
+
+    if(dist<150){
+      p.x += dx*0.01;
+      p.y += dy*0.01;
+    }
+
+    ctx.beginPath();
+    ctx.arc(p.x,p.y,2,0,Math.PI*2);
+    ctx.fillStyle="#00c6ff";
+    ctx.fill();
+  });
+
+  for(let i=0;i<particles.length;i++){
+    for(let j=i+1;j<particles.length;j++){
+      let dx = particles[i].x - particles[j].x;
+      let dy = particles[i].y - particles[j].y;
+      let dist = Math.sqrt(dx*dx+dy*dy);
+
+      if(dist<120){
+        ctx.strokeStyle="rgba(0,198,255,0.2)";
+        ctx.beginPath();
+        ctx.moveTo(particles[i].x,particles[i].y);
+        ctx.lineTo(particles[j].x,particles[j].y);
+        ctx.stroke();
+      }
+    }
+  }
+
+  requestAnimationFrame(animate);
+}
+
+animate();
+
+</script>
+
+</body>
+</html>
